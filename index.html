@@ -146,6 +146,7 @@
   .settlepdf .settle tr.sdet .t{font-size:15px}
   .settlepdf .settle tr.sdet .rx{font-size:14px}
   .settlepdf .settle tr.tot td{border-top:2px solid #777}
+  .settlepdf.sum .settle tr.go td:first-child{color:#0F5E57;text-decoration:underline;text-underline-offset:5px}
   .sdl{border-top:1px solid var(--line)}
   .sdl .it{display:flex;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer}
   .sdl .it:active{background:#f3f7f7}
@@ -1091,7 +1092,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '119';
+  const APP_VER = '120';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2724,7 +2725,7 @@
     const one = (r, a, f, why)=>{ const x = expRow(r);
       const info = '<div class="t">'+esc(fmtD(r.exam_date).replace(/^\d{4}\//,''))+' '+esc(r.name||'')+' <small>'+esc(hShort(r.hospital))+'・'+esc(sdFT(r))+(x.kind? '・'+esc(x.kind) : '')+'</small>'+(why? ' <span class="why">'+esc(why)+'</span>' : '')+'</div><div class="rx">'+x.lines.map(esc).join('<br>')+'</div>';
       const v = (why && a!=null)? ['','',''] : [m(a), m(f), (a==null? '—' : m(a+(f||0)))];
-      return '<tr class="sdet'+(why? ' sk' : '')+'"'+(pdf? '' : ' onclick="event.stopPropagation();editFromStat('+r.id+')"')+'><td>'+info+'</td><td>'+(why? '<s>'+x.cnt+'</s>' : x.cnt)+'</td><td>'+v[0]+'</td><td>'+v[1]+'</td><td>'+v[2]+'</td></tr>'; };
+      return '<tr class="sdet'+((why && a!=null)? ' sk' : '')+'"'+(pdf? '' : ' onclick="event.stopPropagation();editFromStat('+r.id+')"')+'><td>'+info+'</td><td>'+((why && a!=null)? '<s>'+x.cnt+'</s>' : x.cnt)+'</td><td>'+v[0]+'</td><td>'+v[1]+'</td><td>'+v[2]+'</td></tr>'; };
     return d.pay.map(([r,a,f])=>one(r,a,f,a==null? '未設定費用' : '')).join('') + d.skip.map(r=>one(r,0,0,ddWhy(r))).join('');
   }
   function settleTable(pdf){
@@ -2732,7 +2733,7 @@
     return '<table class="settle"><thead><tr><th></th><th>片數</th><th>醫師費用</th><th>驗配人員</th><th>合計</th></tr></thead><tbody>'
       + SETTLE_ROWS.map((r,i)=>{ if(i===SETTLE_ROWS.length-1) return '<tr class="tot"><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>';
           const doc = SETTLE_DOCS[i], open = !!SETTLE_OPEN[doc];
-          return '<tr class="go'+(open? ' open' : '')+'"'+(pdf? '' : ' onclick="settleToggle('+i+')"')+'><td>'+(pdf? '' : '<span class="car">'+(open? '▾' : '▸')+'</span>')+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>' + (open? settleDetRows(doc, pdf) : ''); }).join('')
+          return '<tr class="go'+(open? ' open' : '')+'"'+(pdf? ' data-pg="'+(i+2)+'"' : ' onclick="settleToggle('+i+')"')+'><td>'+(pdf? '' : '<span class="car">'+(open? '▾' : '▸')+'</span>')+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>' + (open? settleDetRows(doc, pdf) : ''); }).join('')
       + '</tbody></table>';
   }
   function settleCheckHtml(s){
@@ -2746,7 +2747,7 @@
     const anyOpen = SETTLE_DOCS.some(n=>SETTLE_OPEN[n]);
     box.innerHTML = (s.warn.length? '<div class="setwarn"><b>⚠ 送出前請先處理('+s.warn.length+')</b><ul>'+s.warn.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>' : '')
       + (SETTLE_ROWS.length? settleTable(false)
-      + '<div class="hint" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>點醫師名字看明細(展開的會印進 PDF)</span><a href="javascript:void 0" onclick="settleAll('+(anyOpen? 0 : 1)+')">'+(anyOpen? '全部收合' : '全部展開')+'</a></div>'
+      + '<div class="hint" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>點醫師名字看明細(PDF 會附每位醫師的明細頁)</span><a href="javascript:void 0" onclick="settleAll('+(anyOpen? 0 : 1)+')">'+(anyOpen? '全部收合' : '全部展開')+'</a></div>'
       : '<div class="hint">此範圍沒有可計費的紀錄</div>')
       + (data.length? settleCheckHtml(s) : '')
       + (s.onlySkip.length? '<div class="hint" style="margin-top:4px">只有不計費紀錄的醫師:'+s.onlySkip.map(n=>esc(n.replace(/醫師$/,''))+'('+SETTLE_DET[n].skip.length+' 筆)').join('、')+'</div>' : '');
@@ -2774,25 +2775,47 @@
       if(!(window.jspdf && window.jspdf.jsPDF)) await ppScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
     }catch(e){ alert('PDF 元件載入失敗(可能是網路不穩),請確認網路後再按一次'); return; }
     const busy = el('st_setp').querySelector('button'), bt = busy && busy.textContent; if(busy){ busy.textContent='產生中…'; busy.disabled=true; }
-    const box = document.createElement('div');
-    box.className = 'settlepdf';
-    box.innerHTML = '<div style="font-size:30px;font-weight:800;margin-bottom:4px">結算總表</div><div style="font-size:16px;color:#555;margin-bottom:14px">'+esc(sc.label)+'</div>'
-      + settleTable(true) + '<div style="font-size:13px;color:#888;margin-top:12px;display:flex;justify-content:space-between;gap:12px"><span>'+(SETTLE_CHK? '範圍內 '+SETTLE_CHK.chk.N+' 筆・'+SETTLE_CHK.chk.P+' 片:計費 '+SETTLE_CHK.chk.Pb+' 片'+(SETTLE_CHK.chk.Pn? '、未設定費用 '+SETTLE_CHK.chk.Pn+' 片' : '')+'、不計費 '+SETTLE_CHK.chk.Ps+' 片' : '')+'</span><span>產出:'+fmtD(today())+'</span></div>';
-    document.body.appendChild(box);
+    const m = v=>v==null? '未設定' : Math.round(v).toLocaleString();
+    const foot = '<div style="font-size:13px;color:#888;margin-top:12px;display:flex;justify-content:space-between;gap:12px"><span>'+(SETTLE_CHK? '範圍內 '+SETTLE_CHK.chk.N+' 筆・'+SETTLE_CHK.chk.P+' 片:計費 '+SETTLE_CHK.chk.Pb+' 片'+(SETTLE_CHK.chk.Pn? '、未設定費用 '+SETTLE_CHK.chk.Pn+' 片' : '')+'、不計費 '+SETTLE_CHK.chk.Ps+' 片' : '')+'</span><span>產出:'+fmtD(today())+'</span></div>';
+    // 一頁一張圖;順便記下可以點的位置(醫師名字 → 明細頁、回總表 → 第 1 頁)
+    const snap = async (html, cls)=>{
+      const box = document.createElement('div'); box.className = 'settlepdf '+(cls||''); box.innerHTML = html; document.body.appendChild(box);
+      try{
+        const br = box.getBoundingClientRect();
+        const links = [...box.querySelectorAll('[data-pg]')].map(e=>{ const r = e.getBoundingClientRect(); return {x:r.left-br.left, y:r.top-br.top, w:r.width, h:r.height, pg:+e.dataset.pg}; });
+        const scale = Math.min(3, Math.sqrt(14e6/Math.max(1, box.offsetWidth*box.offsetHeight)));
+        const c = await html2canvas(box, {scale, backgroundColor:'#ffffff'});
+        return {c, w:c.width/scale, h:c.height/scale, links};
+      } finally { box.remove(); }
+    };
+    const keepOpen = SETTLE_OPEN;
     try{
-      const scale = Math.min(3, Math.sqrt(14e6/Math.max(1, box.offsetWidth*box.offsetHeight)));
-      const c = await html2canvas(box, {scale, backgroundColor:'#ffffff'});
-      const w = c.width/scale, h = c.height/scale;
-      const P = new window.jspdf.jsPDF({unit:'pt', format:[w, h], orientation: w>h? 'landscape' : 'portrait'});
-      P.addImage(c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, w, h);
+      // 第 1 頁:總表(醫師名字可以點);後面每位醫師一頁明細
+      SETTLE_OPEN = {};
+      const pages = [await snap('<div style="font-size:30px;font-weight:800;margin-bottom:4px">結算總表</div><div style="font-size:16px;color:#555;margin-bottom:14px">'+esc(sc.label)+'</div>'
+        + settleTable(true) + '<div style="font-size:15px;color:#0F5E57;margin-top:12px">👆 點醫師名字,看那位醫師的配片明細(或直接往下滑)</div>' + foot, 'sum')];
+      for(let i=0;i<SETTLE_DOCS.length;i++){
+        const r = SETTLE_ROWS[i], doc = SETTLE_DOCS[i];
+        pages.push(await snap('<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px"><div style="font-size:26px;font-weight:800">'+esc(r[0])+' 配片明細</div><span data-pg="1" style="font-size:17px;color:#0F5E57;text-decoration:underline;white-space:nowrap;padding:6px 0 6px 12px">← 回總表</span></div>'
+          + '<div style="font-size:15px;color:#555;margin:4px 0 12px">'+esc(sc.label)+'</div>'
+          + '<table class="settle"><thead><tr><th></th><th>片數</th><th>醫師費用</th><th>驗配人員</th><th>合計</th></tr></thead><tbody>'
+          + settleDetRows(doc, true)
+          + '<tr class="tot"><td>小計</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr></tbody></table>'));
+      }
+      const P = new window.jspdf.jsPDF({unit:'pt', format:[pages[0].w, pages[0].h], orientation: pages[0].w>pages[0].h? 'landscape' : 'portrait'});
+      pages.forEach((p,i)=>{
+        if(i) P.addPage([p.w, p.h], p.w>p.h? 'landscape' : 'portrait');
+        P.addImage(p.c.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, p.w, p.h);
+        p.links.forEach(l=>{ if(l.pg>=1 && l.pg<=pages.length) P.link(l.x, l.y, l.w, l.h, {pageNumber:l.pg, magFactor:'Fit'}); });
+      });
       const blob = P.output('blob');
       SETTLE_FILE = { blob, name: name+'.pdf', P };
-      el('sp_name').textContent = name+'.pdf';
+      el('sp_name').textContent = name+'.pdf(共 '+pages.length+' 頁:總表+每位醫師明細)';
       const canShare = (()=>{ try{ return !!(navigator.canShare && navigator.canShare({files:[new File([blob], name+'.pdf', {type:'application/pdf'})]})); }catch(e){ return false; } })();
       el('sp_share').classList.toggle('hidden', !canShare);
       el('settleDone').classList.remove('hidden');
     }catch(e){ console.error(e); alert('PDF 產生失敗,請再試一次'); }
-    finally{ box.remove(); if(busy){ busy.textContent=bt; busy.disabled=false; } }
+    finally{ SETTLE_OPEN = keepOpen; if(busy){ busy.textContent=bt; busy.disabled=false; } }
   }
   // 分享:直接傳 PDF 檔本身(LINE、郵件、存到檔案),不是連結
   async function settleShare(){
