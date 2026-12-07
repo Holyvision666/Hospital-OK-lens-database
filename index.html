@@ -606,6 +606,9 @@
   .sdprev th{background:#E2EFDA}
   .sdprev td.sdrx{text-align:left}
   .sdprev .sub{text-align:right;font-weight:700;margin:4px 0 0;font-size:13px}
+  .qquick .qn{font-weight:700;margin-left:2px}
+  .qquick .qn.hot{color:#B45309}
+  .qquick .sel .qn.hot{color:inherit}
   .stepk{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:2px 0 10px;font-size:15.5px;font-weight:700;color:var(--ink)}
   .stepk i{flex:0 0 auto;width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;font-style:normal;font-size:13px;display:inline-flex;align-items:center;justify-content:center}
   .stepk small{font-size:12px;font-weight:400;color:var(--sub)}
@@ -668,7 +671,7 @@
           <div class="qsearch"><svg class="ic"><use href="#i-search"/></svg><input id="q_name" type="search" placeholder="搜尋姓名、病歷號、電話" enterkeyhint="search" autocomplete="off" oninput="qTyped()" onkeydown="if(event.key==='Enter'){this.blur();doSearch(true)}"></div>
           <button type="button" class="qftog" id="q_ftog" onclick="toggleQF()"><svg class="ic"><use href="#i-filter"/></svg>篩選<span class="fcnt" id="q_fcnt"></span></button>
         </div>
-        <div class="qquick" id="q_quick"><span class="chk" data-q="nd" onclick="quickQ('nd')">尚未交件</span><span class="chk" data-q="np" onclick="quickQ('np')">尚未批價</span><span class="chk" data-q="today" onclick="quickQ('today')">今天</span><span class="chk" data-q="week" onclick="quickQ('week')">本週</span></div>
+        <div class="qquick" id="q_quick"><span class="chk" data-q="nd" onclick="quickQ('nd')">尚未交件<b class="qn" id="qn_nd"></b></span><span class="chk" data-q="np" onclick="quickQ('np')">尚未批價<b class="qn" id="qn_np"></b></span><span class="chk" data-q="today" onclick="quickQ('today')">今天</span><span class="chk" data-q="week" onclick="quickQ('week')">本週</span></div>
         <div id="q_filters" class="qf">
         <div class="kicker" style="margin-top:14px">月份(可多選・不選=全部)</div>
         <div id="q_months" class="stchips"><span class="hint">載入中…</span></div>
@@ -958,12 +961,6 @@
     <div class="hint" style="margin-top:8px">「傳送檔案」會直接傳 PDF 檔本身,不是連結</div>
   </div>
 </div>
-<div id="docDetModal" class="modal hidden" style="z-index:60">
-  <div class="modalcard" style="max-width:720px">
-    <div class="modalhd"><span id="dd_title">配片明細</span><span class="x" onclick="el('docDetModal').classList.add('hidden')"><svg class="ic"><use href="#i-x"/></svg></span></div>
-    <div id="dd_body"></div>
-  </div>
-</div>
 <div id="sendModal" class="modal hidden" style="z-index:60">
   <div class="modalcard" style="max-width:1000px">
     <div class="modalhd"><span>送資料給醫師</span><span class="x" onclick="el('sendModal').classList.add('hidden')"><svg class="ic"><use href="#i-x"/></svg></span></div>
@@ -1094,7 +1091,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '118';
+  const APP_VER = '119';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2136,9 +2133,16 @@
       if(!data || data.length < 1000) return { data: out, error: null };
     }
   }
+  // 查詢頁「尚未交件 / 尚未批價」旁邊顯示目前有幾筆(只算有配片的)
+  function qCounts(data){
+    let nd=0, np=0; (data||[]).forEach(r=>{ const has=['od','os'].some(e=>r[e+'_fk']||r[e+'_tp']||r[e+'_dia']); if(!has) return; if(!r.delivered) nd++; if(!r.price_date) np++; });
+    const put=(id,n)=>{ const b=el(id); if(b){ b.textContent = n? ' '+n : ''; b.classList.toggle('hot', n>0); } };
+    put('qn_nd', nd); put('qn_np', np);
+  }
   async function loadSuggestions(){
-    const { data } = await fetchAll('hospital, doctor, fitter, delivered_by');
+    const { data } = await fetchAll('hospital, doctor, fitter, delivered_by, delivered, price_date, od_fk, od_tp, od_dia, os_fk, os_tp, os_dia');
     if(!data) return;
+    try{ qCounts(data); }catch(e){}
     const H={}, D={}, F={};
     data.forEach(r=>{ if(r.hospital) H[r.hospital]=1; if(r.doctor) D[r.doctor]=1; if(r.fitter) F[r.fitter]=1; if(r.delivered_by) F[r.delivered_by]=1; });
     fillDL('dl_hosp', Object.keys(H).sort()); fillDL('dl_doc', Object.keys(D).sort()); fillDL('dl_fitter', Object.keys(F).sort());
@@ -2683,7 +2687,7 @@
       const dk = (r.doctor||'').trim() || '(未填醫師)', a = c? (r.doctor? recFee(r,'doctor',r.doctor) : null) : 0, hk = r.hospital||'(未填醫院)';
       const d = D[dk] = D[dk] || {p:0, a:0, f:0, h:{}, pay:[], skip:[], nofee:false};
       Nc++;
-      if(a==null){ d.nofee = true; d.p += c; Pn += c; d.h[hk] = (d.h[hk]||0) + c; H[hk] = (H[hk]||0) + c; d.pay.push([r, null, null]); return; }
+      if(a==null){ const f0 = r.fitter? (recFee(r,'fitter',r.fitter)||0) : 0; d.nofee = true; d.p += c; d.f += f0; Pn += c; d.h[hk] = (d.h[hk]||0) + c; H[hk] = (H[hk]||0) + c; d.pay.push([r, null, f0]); return; }
       if(!a){ skip += c; Ps += c; d.skip.push(r); return; }
       let f = 0;
       if(!r.fitter) noFit.push(r);
@@ -2695,8 +2699,8 @@
     const docs = Object.keys(D).filter(n=>D[n].pay.length).sort((a,b)=> (hr.indexOf(main(D[a]))-hr.indexOf(main(D[b]))) || (D[b].p-D[a].p));
     const rows = docs.map(n=>{ const d = D[n], nm = n.replace(/醫師$/,''), hs = Object.keys(d.h).sort((a,b)=>d.h[b]-d.h[a]);
       const lbl = hs.length>1? nm+'（'+hs.map(h=>hShort(h)+' '+d.h[h]).join('＋')+'）' : hShort(hs[0])+' '+nm;
-      return d.nofee && !d.a? [lbl, d.p, null, null, null] : [lbl, d.p, d.a, d.f, d.a+d.f]; });
-    const T = [0,0,0,0]; rows.forEach(r=>{ if(r[2]==null) return; T[0]+=r[1]; T[1]+=r[2]; T[2]+=r[3]; T[3]+=r[4]; });
+      return d.nofee && !d.a? [lbl, d.p, null, d.f, null] : [lbl, d.p, d.a, d.f, d.a+d.f]; });
+    const T = [0,0,0,0]; rows.forEach(r=>{ T[2]+=r[3]||0; if(r[2]==null) return; T[0]+=r[1]; T[1]+=r[2]; }); T[3] = T[1]+T[2];
     if(rows.length) rows.push(['合計'].concat(T));
     // 只有「全部是不計費」的醫師不會出現在表上列:也放進明細,讓每一筆都看得到
     const allDocs = Object.keys(D);
@@ -2719,7 +2723,7 @@
     const m = v=>v==null? '—' : Math.round(v).toLocaleString(), d = SETTLE_DET[doc]; if(!d) return '';
     const one = (r, a, f, why)=>{ const x = expRow(r);
       const info = '<div class="t">'+esc(fmtD(r.exam_date).replace(/^\d{4}\//,''))+' '+esc(r.name||'')+' <small>'+esc(hShort(r.hospital))+'・'+esc(sdFT(r))+(x.kind? '・'+esc(x.kind) : '')+'</small>'+(why? ' <span class="why">'+esc(why)+'</span>' : '')+'</div><div class="rx">'+x.lines.map(esc).join('<br>')+'</div>';
-      const v = why? ['','',''] : [m(a), m(f), (a==null? '—' : m(a+(f||0)))];
+      const v = (why && a!=null)? ['','',''] : [m(a), m(f), (a==null? '—' : m(a+(f||0)))];
       return '<tr class="sdet'+(why? ' sk' : '')+'"'+(pdf? '' : ' onclick="event.stopPropagation();editFromStat('+r.id+')"')+'><td>'+info+'</td><td>'+(why? '<s>'+x.cnt+'</s>' : x.cnt)+'</td><td>'+v[0]+'</td><td>'+v[1]+'</td><td>'+v[2]+'</td></tr>'; };
     return d.pay.map(([r,a,f])=>one(r,a,f,a==null? '未設定費用' : '')).join('') + d.skip.map(r=>one(r,0,0,ddWhy(r))).join('');
   }
@@ -2742,7 +2746,7 @@
     const anyOpen = SETTLE_DOCS.some(n=>SETTLE_OPEN[n]);
     box.innerHTML = (s.warn.length? '<div class="setwarn"><b>⚠ 送出前請先處理('+s.warn.length+')</b><ul>'+s.warn.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>' : '')
       + (SETTLE_ROWS.length? settleTable(false)
-      + '<div class="hint" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>點醫師名字直接展開配片明細;展開的會一起印進 PDF</span><a href="javascript:void 0" onclick="settleAll('+(anyOpen? 0 : 1)+')">'+(anyOpen? '全部收合' : '全部展開')+'</a></div>'
+      + '<div class="hint" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>點醫師名字看明細(展開的會印進 PDF)</span><a href="javascript:void 0" onclick="settleAll('+(anyOpen? 0 : 1)+')">'+(anyOpen? '全部收合' : '全部展開')+'</a></div>'
       : '<div class="hint">此範圍沒有可計費的紀錄</div>')
       + (data.length? settleCheckHtml(s) : '')
       + (s.onlySkip.length? '<div class="hint" style="margin-top:4px">只有不計費紀錄的醫師:'+s.onlySkip.map(n=>esc(n.replace(/醫師$/,''))+'('+SETTLE_DET[n].skip.length+' 筆)').join('、')+'</div>' : '');
