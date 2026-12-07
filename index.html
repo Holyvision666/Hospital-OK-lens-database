@@ -853,7 +853,7 @@
       <div class="mainc">
         <div id="st_kpi" class="kpis"></div>
         <div class="stgrid">
-          <div class="panel wide" id="st_setp"><div class="kicker" style="display:flex;justify-content:space-between;align-items:center">結算總表<span style="display:flex;gap:6px"><button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="settlePdf()">下載 PDF</button><button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="copySettle()">複製表格</button></span></div><div id="st_settle" style="overflow-x:auto"></div></div>
+          <div class="panel wide" id="st_setp"><div class="kicker" style="display:flex;justify-content:space-between;align-items:center">結算總表<span style="display:flex;gap:6px"><button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="settlePdf()">下載 PDF</button><button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="settleHtml()">可點開版</button><button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="copySettle()">複製表格</button></span></div><div id="st_settle" style="overflow-x:auto"></div></div>
           <div class="panel wide"><div class="kicker">依醫師</div><div id="st_doc"></div></div>
           <div class="panel"><div class="kicker">依醫院</div><div id="st_hosp"></div></div>
           <div class="panel"><div class="kicker">依驗配人員</div><div id="st_fitter"></div></div>
@@ -956,11 +956,11 @@
 </div>
 <div id="settleDone" class="modal hidden" style="z-index:70">
   <div class="modalcard" style="max-width:420px">
-    <div class="modalhd"><span>PDF 已產生</span><span class="x" onclick="el('settleDone').classList.add('hidden')"><svg class="ic"><use href="#i-x"/></svg></span></div>
+    <div class="modalhd"><span id="sp_title">PDF 已產生</span><span class="x" onclick="el('settleDone').classList.add('hidden')"><svg class="ic"><use href="#i-x"/></svg></span></div>
     <div id="sp_name" style="font-weight:700;word-break:break-all;margin-bottom:12px"></div>
     <button id="sp_share" class="primary" style="width:100%" onclick="settleShare()">傳送檔案(LINE・郵件・存到檔案)</button>
     <button class="export" style="width:100%;margin-top:8px" onclick="settleSave()">下載到這台裝置</button>
-    <div class="hint" style="margin-top:8px">「傳送檔案」會直接傳 PDF 檔本身,不是連結</div>
+    <div class="hint" id="sp_hint" style="margin-top:8px">「傳送檔案」會直接傳 PDF 檔本身,不是連結</div>
   </div>
 </div>
 <div id="sendModal" class="modal hidden" style="z-index:60">
@@ -1093,7 +1093,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '121';
+  const APP_VER = '122';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2734,7 +2734,7 @@
     return '<table class="settle"><thead><tr><th></th><th>片數</th><th>醫師費用</th><th>驗配人員</th><th>合計</th></tr></thead><tbody>'
       + SETTLE_ROWS.map((r,i)=>{ if(i===SETTLE_ROWS.length-1) return '<tr class="tot"><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>';
           const doc = SETTLE_DOCS[i], open = !!SETTLE_OPEN[doc];
-          return '<tr class="go'+(open? ' open' : '')+'"'+(pdf? ' data-pg="'+(open? 1 : i+2)+'"' : ' onclick="settleToggle('+i+')"')+'><td><span class="car">'+(open? '▾' : '▸')+'</span>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>' + (open? settleDetRows(doc, pdf) : ''); }).join('')
+          return '<tr class="go'+(open? ' open' : '')+'"'+(pdf? '' : ' onclick="settleToggle('+i+')"')+'><td>'+(pdf? '' : '<span class="car">'+(open? '▾' : '▸')+'</span>')+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>' + (open? settleDetRows(doc, pdf) : ''); }).join('')
       + '</tbody></table>';
   }
   function settleCheckHtml(s){
@@ -2748,7 +2748,7 @@
     const anyOpen = SETTLE_DOCS.some(n=>SETTLE_OPEN[n]);
     box.innerHTML = (s.warn.length? '<div class="setwarn"><b>⚠ 送出前請先處理('+s.warn.length+')</b><ul>'+s.warn.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>' : '')
       + (SETTLE_ROWS.length? settleTable(false)
-      + '<div class="hint" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>點醫師名字看明細(PDF 裡也可以點)</span><a href="javascript:void 0" onclick="settleAll('+(anyOpen? 0 : 1)+')">'+(anyOpen? '全部收合' : '全部展開')+'</a></div>'
+      + '<div class="hint" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>點醫師名字看明細。PDF 只有一頁、跟畫面一樣;要給人「點了才展開」請用「可點開版」</span><a href="javascript:void 0" onclick="settleAll('+(anyOpen? 0 : 1)+')">'+(anyOpen? '全部收合' : '全部展開')+'</a></div>'
       : '<div class="hint">此範圍沒有可計費的紀錄</div>')
       + (data.length? settleCheckHtml(s) : '')
       + (s.onlySkip.length? '<div class="hint" style="margin-top:4px">只有不計費紀錄的醫師:'+s.onlySkip.map(n=>esc(n.replace(/醫師$/,''))+'('+SETTLE_DET[n].skip.length+' 筆)').join('、')+'</div>' : '');
@@ -2763,7 +2763,7 @@
     const ds = stSelV('st_docf'), nc = el('st_nocash') && el('st_nocash').checked;
     return [mm, hh].concat(ds.length? [ds.map(d=>d.replace(/醫師$/,'')).join('、')] : []).concat(['批價結算']).concat(nc? ['排除收現'] : []).join('_').replace(/[\\\/:*?"<>|\s]+/g,'');
   }
-  let SETTLE_FILE = null;
+  let SETTLE_FILE = null, SETTLE_KIND = 'pdf';
   async function settlePdf(){
     // 產生前先重新讀一次資料庫,確保用的是最新的紀錄(別人剛改過、剛批價的也算進去)
     { const b0 = el('st_setp').querySelector('button'), t0 = b0 && b0.textContent; if(b0){ b0.textContent='讀取最新資料…'; b0.disabled=true; }
@@ -2790,17 +2790,10 @@
       } finally { box.remove(); }
     };
     const keepOpen = SETTLE_OPEN;
+    SETTLE_KIND = 'pdf';
     try{
-      // PDF 不能真的展開收合,所以用「換頁」做出一樣的效果:
-      // 第 1 頁是全部收合的總表;點某位醫師 → 跳到「同一張表、那位醫師的明細展開在名字下面」的那一頁;再點一次名字 → 回到收合的總表
-      const head = '<div style="font-size:30px;font-weight:800;margin-bottom:4px">結算總表</div><div style="font-size:16px;color:#555;margin-bottom:14px">'+esc(sc.label)+'</div>';
-      const tip = '<div style="font-size:15px;color:#0F5E57;margin-top:12px">👆 點醫師名字,明細會出現在名字下面;再點一次收起來</div>';
-      SETTLE_OPEN = {};
-      const pages = [await snap(head + settleTable(true) + tip + foot, 'sum')];
-      for(let i=0;i<SETTLE_DOCS.length;i++){
-        SETTLE_OPEN = {}; SETTLE_OPEN[SETTLE_DOCS[i]] = 1;
-        pages.push(await snap(head + settleTable(true) + tip + foot, 'sum'));
-      }
+      // PDF 只有一頁:跟畫面上一樣(畫面上展開了哪些醫師,PDF 就展開哪些)。要「點了才展開」請用「可點開版」
+      const pages = [await snap('<div style="font-size:30px;font-weight:800;margin-bottom:4px">結算總表</div><div style="font-size:16px;color:#555;margin-bottom:14px">'+esc(sc.label)+'</div>' + settleTable(true) + foot, '')];
       const P = new window.jspdf.jsPDF({unit:'pt', format:[pages[0].w, pages[0].h], orientation: pages[0].w>pages[0].h? 'landscape' : 'portrait'});
       pages.forEach((p,i)=>{
         if(i) P.addPage([p.w, p.h], p.w>p.h? 'landscape' : 'portrait');
@@ -2808,18 +2801,59 @@
         p.links.forEach(l=>{ if(l.pg>=1 && l.pg<=pages.length) P.link(l.x, l.y, l.w, l.h, {pageNumber:l.pg, magFactor:'Fit'}); });
       });
       const blob = P.output('blob');
-      SETTLE_FILE = { blob, name: name+'.pdf', P };
+      SETTLE_FILE = { blob, name: name+'.pdf', P, type:'application/pdf' };
       el('sp_name').textContent = name+'.pdf';
+      el('sp_title').textContent = 'PDF 已產生'; el('sp_hint').textContent = '「傳送檔案」會直接傳 PDF 檔本身,不是連結';
       const canShare = (()=>{ try{ return !!(navigator.canShare && navigator.canShare({files:[new File([blob], name+'.pdf', {type:'application/pdf'})]})); }catch(e){ return false; } })();
       el('sp_share').classList.toggle('hidden', !canShare);
       el('settleDone').classList.remove('hidden');
     }catch(e){ console.error(e); alert('PDF 產生失敗,請再試一次'); }
     finally{ SETTLE_OPEN = keepOpen; if(busy){ busy.textContent=bt; busy.disabled=false; } }
   }
+  // 可點開版:一個網頁檔,只有一頁;點醫師名字,明細直接在名字下面展開(不用網路、不用登入也能看)
+  async function settleHtml(){
+    { const b0 = el('st_setp').querySelector('button'), t0 = b0 && b0.textContent; if(b0){ b0.textContent='讀取最新資料…'; b0.disabled=true; }
+      try{ await loadStats(); renderBreakdowns(); }catch(e){} finally{ if(b0){ b0.textContent=t0; b0.disabled=false; } } }
+    if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
+    const sc = stFilterData(), name = settleFileName(), C = SETTLE_CHK;
+    if(C && C.warn.length && !confirm('還有 '+C.warn.length+' 個問題沒處理:\n\n・'+C.warn.join('\n・')+'\n\n數字可能會少或多,確定還是要產生檔案?')) return;
+    const m = v=>v==null? '未設定' : Math.round(v).toLocaleString(), d = v=>v==null? '—' : Math.round(v).toLocaleString();
+    const det = doc=>{ const D = SETTLE_DET[doc]; if(!D) return '';
+      const one = (r, a, f, why)=>{ const x = expRow(r), off = why && a!=null;
+        return '<div class="r d'+(off? ' off' : '')+'"><div><b>'+esc(fmtD(r.exam_date).replace(/^\d{4}\//,''))+' '+esc(r.name||'')+'</b> <small>'+esc(hShort(r.hospital))+'・'+esc(sdFT(r))+(x.kind? '・'+esc(x.kind) : '')+'</small>'+(why? ' <i>'+esc(why)+'</i>' : '')+'<div class="rx">'+x.lines.map(esc).join('<br>')+'</div></div><div>'+(off? '<s>'+x.cnt+'</s>' : x.cnt)+'</div><div>'+(off? '' : d(a))+'</div><div>'+(off? '' : d(f))+'</div><div>'+(off? '' : (a==null? '—' : d(a+(f||0))))+'</div></div>'; };
+      return D.pay.map(([r,a,f])=>one(r,a,f,a==null? '未設定費用' : '')).join('') + D.skip.map(r=>one(r,0,0,ddWhy(r))).join(''); };
+    const body = SETTLE_ROWS.map((r,i)=> i===SETTLE_ROWS.length-1
+      ? '<div class="r tot"><div>'+esc(r[0])+'</div><div>'+r[1]+'</div><div>'+m(r[2])+'</div><div>'+m(r[3])+'</div><div>'+m(r[4])+'</div></div>'
+      : '<details><summary class="r"><div><span class="car"></span>'+esc(r[0])+'</div><div>'+r[1]+'</div><div>'+m(r[2])+'</div><div>'+m(r[3])+'</div><div>'+m(r[4])+'</div></summary>'+det(SETTLE_DOCS[i])+'</details>').join('');
+    const html = '<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(name)+'</title><style>'
+      + 'body{font-family:-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;margin:0;padding:18px 14px 30px;color:#111;background:#fff;font-variant-numeric:tabular-nums}'
+      + '.w{max-width:760px;margin:0 auto}h1{font-size:24px;margin:0 0 4px}.sub{font-size:13px;color:#555;margin-bottom:12px}'
+      + '.r{display:grid;grid-template-columns:minmax(0,1fr) 2.4em 4.6em 4.6em 4.8em;gap:6px;align-items:center;padding:12px 4px;border-bottom:1px solid #d5d5d5;font-size:16px}'
+      + '.r>div{text-align:right;white-space:nowrap}.r>div:first-child{text-align:left;white-space:normal}'
+      + '.h{font-size:13px;color:#444;font-weight:700;border-bottom:2px solid #777;padding:8px 4px}'
+      + 'summary{list-style:none;cursor:pointer;color:#0F5E57;font-weight:700}summary::-webkit-details-marker{display:none}summary>div:not(:first-child){color:#111;font-weight:400}'
+      + '.car{display:inline-block;width:1.2em}.car::before{content:"▸"}details[open]>summary .car::before{content:"▾"}details[open]>summary{background:#EEF6F5}'
+      + '.d{font-size:13.5px;padding:8px 4px 8px 22px;align-items:start;background:#FAFCFC}.d small{color:#666}.d .rx{font-size:12.5px;color:#444;margin-top:2px;line-height:1.45}.d.off{color:#888}'
+      + '.d i{font-style:normal;font-size:11px;font-weight:600;color:#B45309;background:#FFF4E5;border-radius:6px;padding:0 5px}'
+      + '.tot{font-weight:800;border-top:2px solid #777;border-bottom:0}.tip{font-size:14px;color:#0F5E57;margin-top:12px}.f{font-size:12px;color:#888;margin-top:8px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}'
+      + '@media(max-width:420px){.r{grid-template-columns:minmax(0,1fr) 2em 4.2em 4.2em 4.6em;font-size:14.5px;gap:4px}.d{font-size:12.5px}}'
+      + '</style></head><body><div class="w"><h1>結算總表</h1><div class="sub">'+esc(sc.label)+'</div>'
+      + '<div class="r h"><div></div><div>片數</div><div>醫師費用</div><div>驗配人員</div><div>合計</div></div>' + body
+      + '<div class="tip">👆 點醫師名字,明細會出現在名字下面;再點一次收起來</div>'
+      + '<div class="f"><span>'+(C? '範圍內 '+C.chk.N+' 筆・'+C.chk.P+' 片:計費 '+C.chk.Pb+' 片'+(C.chk.Pn? '、未設定費用 '+C.chk.Pn+' 片' : '')+'、不計費 '+C.chk.Ps+' 片' : '')+'</span><span>產出:'+fmtD(today())+'</span></div></div></body></html>';
+    const blob = new Blob([html], {type:'text/html'});
+    SETTLE_KIND = 'html';
+    SETTLE_FILE = { blob, name: name+'.html', type:'text/html' };
+    el('sp_name').textContent = name+'.html';
+    const canShare = (()=>{ try{ return !!(navigator.canShare && navigator.canShare({files:[new File([blob], name+'.html', {type:'text/html'})]})); }catch(e){ return false; } })();
+    el('sp_share').classList.toggle('hidden', !canShare);
+    el('sp_title').textContent = '可點開版已產生'; el('sp_hint').textContent = '這是一個網頁檔:對方點開後,點醫師名字就會展開明細。傳的是檔案本身,不是連結。';
+    el('settleDone').classList.remove('hidden');
+  }
   // 分享:直接傳 PDF 檔本身(LINE、郵件、存到檔案),不是連結
   async function settleShare(){
     const f = SETTLE_FILE; if(!f) return;
-    try{ await navigator.share({ files:[new File([f.blob], f.name, {type:'application/pdf'})], title: f.name }); el('settleDone').classList.add('hidden'); }
+    try{ await navigator.share({ files:[new File([f.blob], f.name, {type:f.type||'application/pdf'})], title: f.name }); el('settleDone').classList.add('hidden'); }
     catch(e){ if(e && e.name==='AbortError') return; settleSave(); }
   }
   function settleSave(){
