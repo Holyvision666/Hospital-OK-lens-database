@@ -813,7 +813,7 @@
       <div class="mainc">
         <div id="st_kpi" class="kpis"></div>
         <div class="stgrid">
-          <div class="panel wide" id="st_setp"><div class="kicker" style="display:flex;justify-content:space-between;align-items:center">結算總表<button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="copySettle()">複製表格</button></div><div id="st_settle" style="overflow-x:auto"></div></div>
+          <div class="panel wide" id="st_setp"><div class="kicker" style="display:flex;justify-content:space-between;align-items:center">結算總表<span style="display:flex;gap:6px"><button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="settlePdf()">下載 PDF</button><button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="copySettle()">複製表格</button></span></div><div id="st_settle" style="overflow-x:auto"></div></div>
           <div class="panel wide"><div class="kicker">依醫師</div><div id="st_doc"></div></div>
           <div class="panel"><div class="kicker">依醫院</div><div id="st_hosp"></div></div>
           <div class="panel"><div class="kicker">依驗配人員</div><div id="st_fitter"></div></div>
@@ -1044,7 +1044,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '111';
+  const APP_VER = '112';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2641,6 +2641,27 @@
       + SETTLE_ROWS.map((r,i)=>'<tr'+(i===SETTLE_ROWS.length-1? ' class="tot"' : '')+'><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>').join('') + '</tbody></table>'
       + ((skip || Object.keys(noFee).length)? '<div class="hint" style="margin-top:6px">'+[skip? '另有 '+skip+' 片不計費沒有列入(未批價、售服、不給戴、錯單/遺失重訂等)' : '', Object.keys(noFee).length? '還沒設定每片費用:'+Object.keys(noFee).map(esc).join('、') : ''].filter(Boolean).join(';')+'</div>' : '')
       : '<div class="hint">此範圍沒有可計費的紀錄</div>';
+  }
+  function settlePdf(){
+    if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
+    const sc = stFilterData(), m = v=>Math.round(v).toLocaleString();
+    const name = ('結算總表_'+(sc.label||'')).replace(/[\\\/:*?"<>|\s・]+/g,'_').slice(0,60);
+    const html = '<!doctype html><html><head><meta charset="utf-8"><title>'+esc(name)+'</title><style>'
+      +'body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;margin:28px;color:#222}'
+      +'h1{font-size:20px;margin:0 0 4px}.meta{font-size:12px;color:#666;margin-bottom:14px}'
+      +'table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}'
+      +'th,td{border-bottom:1px solid #ccc;padding:9px 10px;text-align:right;white-space:nowrap}'
+      +'th{font-size:13px;color:#555;border-bottom:2px solid #888}'
+      +'th:first-child,td:first-child{text-align:left;white-space:normal}'
+      +'tr.tot td{font-weight:800;border-top:2px solid #888;border-bottom:0}'
+      +'@page{size:A4 portrait;margin:14mm}'
+      +'</style></head><body><h1>結算總表</h1><div class="meta">範圍:'+esc(sc.label)+' ・ 產出:'+fmtD(today())+'</div>'
+      +'<table><thead><tr><th></th><th>片數</th><th>醫師費用</th><th>驗配人員</th><th>合計</th></tr></thead><tbody>'
+      + SETTLE_ROWS.map((r,i)=>'<tr'+(i===SETTLE_ROWS.length-1? ' class="tot"' : '')+'><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>').join('')
+      +'</tbody></table><scr'+'ipt>window.onload=function(){setTimeout(function(){window.print();},300);};</scr'+'ipt></body></html>';
+    const w = window.open('', '_blank');
+    if(!w){ alert('瀏覽器擋住了新視窗,請允許這個網站開啟彈出視窗後再試一次'); return; }
+    w.document.open(); w.document.write(html); w.document.close();
   }
   function copySettle(){
     if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
