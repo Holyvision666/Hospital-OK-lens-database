@@ -1094,7 +1094,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '117';
+  const APP_VER = '118';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2759,6 +2759,9 @@
   }
   let SETTLE_FILE = null;
   async function settlePdf(){
+    // 產生前先重新讀一次資料庫,確保用的是最新的紀錄(別人剛改過、剛批價的也算進去)
+    { const b0 = el('st_setp').querySelector('button'), t0 = b0 && b0.textContent; if(b0){ b0.textContent='讀取最新資料…'; b0.disabled=true; }
+      try{ await loadStats(); renderBreakdowns(); }catch(e){} finally{ if(b0){ b0.textContent=t0; b0.disabled=false; } } }
     if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
     const sc = stFilterData(), name = settleFileName();
     if(SETTLE_CHK && SETTLE_CHK.warn.length && !confirm('還有 '+SETTLE_CHK.warn.length+' 個問題沒處理:\n\n・'+SETTLE_CHK.warn.join('\n・')+'\n\n數字可能會少或多,確定還是要產生 PDF?')) return;
