@@ -131,6 +131,9 @@
   .settle tr.sdet .t small{font-weight:500;color:var(--sub)}
   .settle tr.sdet .rx{font-size:12px;color:#444;margin-top:2px;line-height:1.45}
   .settle tr.sdet.sk td{color:#888}
+  .setwarn{background:#FEF3F2;border:1px solid #FDA29B;color:#912018;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13.5px}
+  .setwarn ul{margin:6px 0 0;padding-left:18px}
+  .setwarn li{margin:2px 0}
   .settle .why{display:inline-block;font-size:11px;font-weight:600;color:#B45309;background:#FFF4E5;border-radius:6px;padding:0 5px}
   .settlepdf{position:fixed;left:-10000px;top:0;width:820px;padding:28px 30px 22px;background:#fff;color:#111;font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
   .settlepdf .settle{font-size:21px}
@@ -1091,7 +1094,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '116';
+  const APP_VER = '117';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2663,7 +2666,7 @@
   }
   // 結算總表:每位醫師的計費片數、醫師費用、驗配人員費用、合計(依目前篩選)
   // 點醫師名字會在表格裡直接展開這位醫師的每一筆;展開的醫師,下載 PDF 時也會一起展開
-  let SETTLE_ROWS = [], SETTLE_DOCS = [], SETTLE_DET = {}, SETTLE_OPEN = {}, SETTLE_NOFEE = [];
+  let SETTLE_ROWS = [], SETTLE_DOCS = [], SETTLE_DET = {}, SETTLE_OPEN = {}, SETTLE_NOFEE = [], SETTLE_CHK = null;
   function hShort(h){ return (h||'').replace(/馬偕$|醫院$/,'') || h || ''; }
   function ddWhy(r){
     if(!expRow(r).cnt) return '0 片';
@@ -2674,13 +2677,19 @@
     return '不計費';
   }
   function settleCalc(data){
-    const D = {}, H = {}; let skip = 0;
-    data.forEach(r=>{ if(!r.doctor) return; const c = expRow(r).cnt, a = c? recFee(r,'doctor',r.doctor) : 0, hk = r.hospital||'(未填)';
-      const d = D[r.doctor] = D[r.doctor] || {p:0, a:0, f:0, h:{}, pay:[], skip:[], nofee:false};
-      if(a==null){ d.nofee = true; d.p += c; d.h[hk] = (d.h[hk]||0) + c; H[hk] = (H[hk]||0) + c; d.pay.push([r, null, null]); return; }
-      if(!a){ if(c) skip += c; d.skip.push(r); return; }
-      const f = r.fitter? (recFee(r,'fitter',r.fitter)||0) : 0;
-      d.p += c; d.a += a; d.f += f; d.h[hk] = (d.h[hk]||0) + c; H[hk] = (H[hk]||0) + c; d.pay.push([r, a, f]); });
+    const D = {}, H = {}; let skip = 0; const fitMiss = {}, noFit = [], seen = {}, dups = [];
+    let N = 0, P = 0, Pb = 0, Pn = 0, Ps = 0, Nc = 0, A = 0;
+    data.forEach(r=>{ const c = expRow(r).cnt; N++; P += c;
+      const dk = (r.doctor||'').trim() || '(未填醫師)', a = c? (r.doctor? recFee(r,'doctor',r.doctor) : null) : 0, hk = r.hospital||'(未填醫院)';
+      const d = D[dk] = D[dk] || {p:0, a:0, f:0, h:{}, pay:[], skip:[], nofee:false};
+      Nc++;
+      if(a==null){ d.nofee = true; d.p += c; Pn += c; d.h[hk] = (d.h[hk]||0) + c; H[hk] = (H[hk]||0) + c; d.pay.push([r, null, null]); return; }
+      if(!a){ skip += c; Ps += c; d.skip.push(r); return; }
+      let f = 0;
+      if(!r.fitter) noFit.push(r);
+      else { const ff = recFee(r,'fitter',r.fitter); if(ff==null) fitMiss[r.fitter] = 1; else f = ff; }
+      const k = (r.name||'')+'|'+(r.exam_date||''); if(seen[k]) dups.push(r); seen[k] = 1;
+      d.p += c; Pb += c; A += a; d.a += a; d.f += f; d.h[hk] = (d.h[hk]||0) + c; H[hk] = (H[hk]||0) + c; d.pay.push([r, a, f]); });
     const hr = Object.keys(H).sort((a,b)=>H[b]-H[a]);
     const main = d=>Object.keys(d.h).sort((a,b)=>d.h[b]-d.h[a])[0];
     const docs = Object.keys(D).filter(n=>D[n].pay.length).sort((a,b)=> (hr.indexOf(main(D[a]))-hr.indexOf(main(D[b]))) || (D[b].p-D[a].p));
@@ -2689,8 +2698,21 @@
       return d.nofee && !d.a? [lbl, d.p, null, null, null] : [lbl, d.p, d.a, d.f, d.a+d.f]; });
     const T = [0,0,0,0]; rows.forEach(r=>{ if(r[2]==null) return; T[0]+=r[1]; T[1]+=r[2]; T[2]+=r[3]; T[3]+=r[4]; });
     if(rows.length) rows.push(['合計'].concat(T));
-    const det = {}; docs.forEach(n=>{ det[n] = {pay:D[n].pay.slice().sort((x,y)=>byDateAsc(x[0],y[0])), skip:D[n].skip.slice().sort(byDateAsc)}; });
-    return { rows, docs, det, skip, nofee: docs.filter(n=>D[n].nofee) };
+    // 只有「全部是不計費」的醫師不會出現在表上列:也放進明細,讓每一筆都看得到
+    const allDocs = Object.keys(D);
+    const det = {}; allDocs.forEach(n=>{ det[n] = {pay:D[n].pay.slice().sort((x,y)=>byDateAsc(x[0],y[0])), skip:D[n].skip.slice().sort(byDateAsc)}; });
+    const onlySkip = allDocs.filter(n=>!D[n].pay.length && D[n].skip.length);
+    // 核對:每一筆都要落在「計費 / 未設定費用 / 不計費」其中一格,片數加起來要等於範圍內總片數
+    let listed = 0; allDocs.forEach(n=>{ listed += D[n].pay.length + D[n].skip.length; });
+    const ok = (listed===N) && (Pb+Pn+Ps===P) && (T[1]===A);
+    const warn = [];
+    const nf = docs.filter(n=>D[n].nofee && n!=='(未填醫師)'); if(nf.length) warn.push(nf.map(n=>n.replace(/醫師$/,'')).join('、')+' 還沒設定每片醫師費用,這些片數沒算進金額');
+    if(D['(未填醫師)'] && D['(未填醫師)'].pay.length) warn.push(D['(未填醫師)'].pay.length+' 筆沒有填醫師,沒算進金額');
+    const fm = Object.keys(fitMiss); if(fm.length) warn.push('驗配人員 '+fm.join('、')+' 還沒設定每片費用,他們配的片「驗配人員」欄是 0');
+    if(noFit.length) warn.push(noFit.length+' 筆計費的紀錄沒有填驗配人員,「驗配人員」欄沒算到:'+noFit.slice(0,5).map(r=>fmtD(r.exam_date)+' '+(r.name||'')).join('、'));
+    if(dups.length) warn.push('可能重複計費(同一位患者同一天有兩筆都算錢):'+dups.slice(0,5).map(r=>fmtD(r.exam_date)+' '+(r.name||'')).join('、'));
+    if(!ok) warn.push('核對不一致(列出 '+listed+' 筆/範圍內 '+N+' 筆),請先不要送出,通知我檢查');
+    return { rows, docs, det, skip, nofee: nf, onlySkip, chk:{N, P, Pb, Pn, Ps, ok}, warn };
   }
   // 展開後每一筆的那一列(畫面和 PDF 共用)
   function settleDetRows(doc, pdf){
@@ -2709,15 +2731,21 @@
           return '<tr class="go'+(open? ' open' : '')+'"'+(pdf? '' : ' onclick="settleToggle('+i+')"')+'><td>'+(pdf? '' : '<span class="car">'+(open? '▾' : '▸')+'</span>')+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>' + (open? settleDetRows(doc, pdf) : ''); }).join('')
       + '</tbody></table>';
   }
+  function settleCheckHtml(s){
+    const c = s.chk;
+    return '<div class="hint" style="margin-top:6px;color:'+(c.ok? '#0F7B4A' : '#B42318')+';font-weight:600">'+(c.ok? '✓ 核對無誤:' : '⚠ 核對不一致:')+'範圍內 '+c.N+' 筆・'+c.P+' 片 = 計費 '+c.Pb+' 片'+(c.Pn? ' + 未設定費用 '+c.Pn+' 片' : '')+' + 不計費 '+c.Ps+' 片</div>';
+  }
   function renderSettle(data){
     const box = el('st_settle'), pnl = el('st_setp'); if(!box) return;
     if(!stMoney()){ pnl.classList.add('hidden'); return; } pnl.classList.remove('hidden');
-    const s = settleCalc(data); SETTLE_ROWS = s.rows; SETTLE_DOCS = s.docs; SETTLE_DET = s.det; SETTLE_NOFEE = s.nofee;
+    const s = settleCalc(data); SETTLE_ROWS = s.rows; SETTLE_DOCS = s.docs; SETTLE_DET = s.det; SETTLE_NOFEE = s.nofee; SETTLE_CHK = s;
     const anyOpen = SETTLE_DOCS.some(n=>SETTLE_OPEN[n]);
-    box.innerHTML = SETTLE_ROWS.length? settleTable(false)
+    box.innerHTML = (s.warn.length? '<div class="setwarn"><b>⚠ 送出前請先處理('+s.warn.length+')</b><ul>'+s.warn.map(w=>'<li>'+esc(w)+'</li>').join('')+'</ul></div>' : '')
+      + (SETTLE_ROWS.length? settleTable(false)
       + '<div class="hint" style="margin-top:6px;display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>點醫師名字直接展開配片明細;展開的會一起印進 PDF</span><a href="javascript:void 0" onclick="settleAll('+(anyOpen? 0 : 1)+')">'+(anyOpen? '全部收合' : '全部展開')+'</a></div>'
-      + ((s.skip || s.nofee.length)? '<div class="hint" style="margin-top:4px">'+[s.skip? '另有 '+s.skip+' 片不計費沒有算錢(未批價、售服、不給戴、錯單/遺失重訂、收現等)' : '', s.nofee.length? s.nofee.map(n=>esc(n.replace(/醫師$/,''))).join('、')+' 還沒設定每片費用,沒有算進合計(到「每片費用(獎金)」設定)' : ''].filter(Boolean).join(';')+'</div>' : '')
-      : '<div class="hint">此範圍沒有可計費的紀錄</div>';
+      : '<div class="hint">此範圍沒有可計費的紀錄</div>')
+      + (data.length? settleCheckHtml(s) : '')
+      + (s.onlySkip.length? '<div class="hint" style="margin-top:4px">只有不計費紀錄的醫師:'+s.onlySkip.map(n=>esc(n.replace(/醫師$/,''))+'('+SETTLE_DET[n].skip.length+' 筆)').join('、')+'</div>' : '');
   }
   function settleToggle(i){ const n = SETTLE_DOCS[i]; if(!n) return; if(SETTLE_OPEN[n]) delete SETTLE_OPEN[n]; else SETTLE_OPEN[n] = 1; renderSettle(stFilterData().data); }
   function settleAll(on){ SETTLE_OPEN = {}; if(on) SETTLE_DOCS.forEach(n=>SETTLE_OPEN[n]=1); renderSettle(stFilterData().data); }
@@ -2733,6 +2761,7 @@
   async function settlePdf(){
     if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
     const sc = stFilterData(), name = settleFileName();
+    if(SETTLE_CHK && SETTLE_CHK.warn.length && !confirm('還有 '+SETTLE_CHK.warn.length+' 個問題沒處理:\n\n・'+SETTLE_CHK.warn.join('\n・')+'\n\n數字可能會少或多,確定還是要產生 PDF?')) return;
     try{
       if(!window.html2canvas) await ppScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
       if(!(window.jspdf && window.jspdf.jsPDF)) await ppScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
@@ -2741,7 +2770,7 @@
     const box = document.createElement('div');
     box.className = 'settlepdf';
     box.innerHTML = '<div style="font-size:30px;font-weight:800;margin-bottom:4px">結算總表</div><div style="font-size:16px;color:#555;margin-bottom:14px">'+esc(sc.label)+'</div>'
-      + settleTable(true) + '<div style="font-size:13px;color:#888;margin-top:12px;text-align:right">產出:'+fmtD(today())+'</div>';
+      + settleTable(true) + '<div style="font-size:13px;color:#888;margin-top:12px;display:flex;justify-content:space-between;gap:12px"><span>'+(SETTLE_CHK? '範圍內 '+SETTLE_CHK.chk.N+' 筆・'+SETTLE_CHK.chk.P+' 片:計費 '+SETTLE_CHK.chk.Pb+' 片'+(SETTLE_CHK.chk.Pn? '、未設定費用 '+SETTLE_CHK.chk.Pn+' 片' : '')+'、不計費 '+SETTLE_CHK.chk.Ps+' 片' : '')+'</span><span>產出:'+fmtD(today())+'</span></div>';
     document.body.appendChild(box);
     try{
       const scale = Math.min(3, Math.sqrt(14e6/Math.max(1, box.offsetWidth*box.offsetHeight)));
