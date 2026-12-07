@@ -121,6 +121,17 @@
   .settle th:first-child,.settle td:first-child{text-align:left;white-space:normal}
   .settle tr.tot td{font-weight:800;border-bottom:0;border-top:2px solid var(--line)}
   .settle td small{color:var(--sub);font-weight:500}
+  .settle tbody tr.go td:first-child{color:var(--brand);font-weight:700;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+  .sdl{border-top:1px solid var(--line)}
+  .sdl .it{display:flex;gap:10px;padding:10px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+  .sdl .it:active{background:#f3f7f7}
+  .sdl .it .l{flex:1;min-width:0}
+  .sdl .it .t{font-size:15px;font-weight:700}
+  .sdl .it .t small{font-weight:500;color:var(--sub);margin-left:6px}
+  .sdl .it .rx{font-size:13px;color:#333;margin-top:3px;font-variant-numeric:tabular-nums;line-height:1.5}
+  .sdl .it .r{text-align:right;white-space:nowrap;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+  .sdl .it .r small{display:block;font-weight:500;color:var(--sub);font-size:12px}
+  .sdl .it .why{display:inline-block;font-size:12px;font-weight:600;color:#B45309;background:#FFF4E5;border-radius:6px;padding:1px 6px;margin-top:3px}
   .kicker{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--brand);margin:4px 0 2px}
 
   /* 查詢結果 */
@@ -914,6 +925,12 @@
     <div id="chk_body" style="margin-top:10px"></div>
   </div>
 </div>
+<div id="docDetModal" class="modal hidden" style="z-index:60">
+  <div class="modalcard" style="max-width:720px">
+    <div class="modalhd"><span id="dd_title">配片明細</span><span class="x" onclick="el('docDetModal').classList.add('hidden')"><svg class="ic"><use href="#i-x"/></svg></span></div>
+    <div id="dd_body"></div>
+  </div>
+</div>
 <div id="sendModal" class="modal hidden" style="z-index:60">
   <div class="modalcard" style="max-width:1000px">
     <div class="modalhd"><span>送資料給醫師</span><span class="x" onclick="el('sendModal').classList.add('hidden')"><svg class="ic"><use href="#i-x"/></svg></span></div>
@@ -1044,7 +1061,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '113';
+  const APP_VER = '114';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2615,7 +2632,7 @@
     try{ renderSettle(data); }catch(e){ console.error(e); }
   }
   // 結算總表:每位醫師的計費片數、醫師費用、驗配人員費用、合計(依目前篩選)
-  let SETTLE_ROWS = [];
+  let SETTLE_ROWS = [], SETTLE_DOCS = [];
   function hShort(h){ return (h||'').replace(/馬偕$|醫院$/,'') || h || ''; }
   function renderSettle(data){
     const box = el('st_settle'), pnl = el('st_setp'); if(!box) return;
@@ -2631,6 +2648,7 @@
     const hr = Object.keys(H).sort((a,b)=>H[b]-H[a]);
     const main = d=>Object.keys(d.h).sort((a,b)=>d.h[b]-d.h[a])[0];
     const docs = Object.keys(D).sort((a,b)=> (hr.indexOf(main(D[a]))-hr.indexOf(main(D[b]))) || (D[b].p-D[a].p));
+    SETTLE_DOCS = docs.slice();
     SETTLE_ROWS = docs.map(n=>{ const d = D[n], nm = n.replace(/醫師$/,''), hs = Object.keys(d.h).sort((a,b)=>d.h[b]-d.h[a]);
       const lbl = hs.length>1? nm+'（'+hs.map(h=>hShort(h)+' '+d.h[h]).join('＋')+'）' : hShort(hs[0])+' '+nm;
       return [lbl, d.p, d.a, d.f, d.a+d.f]; });
@@ -2638,7 +2656,8 @@
     if(SETTLE_ROWS.length) SETTLE_ROWS.push(['合計'].concat(T));
     const m = v=>Math.round(v).toLocaleString();
     box.innerHTML = SETTLE_ROWS.length? '<table class="settle"><thead><tr><th></th><th>片數</th><th>醫師費用</th><th>驗配人員</th><th>合計</th></tr></thead><tbody>'
-      + SETTLE_ROWS.map((r,i)=>'<tr'+(i===SETTLE_ROWS.length-1? ' class="tot"' : '')+'><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>').join('') + '</tbody></table>'
+      + SETTLE_ROWS.map((r,i)=>'<tr'+(i===SETTLE_ROWS.length-1? ' class="tot"' : ' class="go" onclick="docDetail('+i+')"')+'><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>').join('') + '</tbody></table>'
+      + '<div class="hint" style="margin-top:6px">點醫師名字可以看配片明細</div>'
       + ((skip || Object.keys(noFee).length)? '<div class="hint" style="margin-top:6px">'+[skip? '另有 '+skip+' 片不計費沒有列入(未批價、售服、不給戴、錯單/遺失重訂等)' : '', Object.keys(noFee).length? '還沒設定每片費用:'+Object.keys(noFee).map(esc).join('、') : ''].filter(Boolean).join(';')+'</div>' : '')
       : '<div class="hint">此範圍沒有可計費的紀錄</div>';
   }
@@ -2669,6 +2688,34 @@
       pdf.save(name+'.pdf');
     }catch(e){ console.error(e); alert('PDF 產生失敗,請再試一次'); }
     finally{ box.remove(); }
+  }
+  // 點結算總表的醫師:列出這個範圍內這位醫師的每一筆配片(先列計費的,再列不計費的和原因)
+  function ddWhy(r){
+    if(!expRow(r).cnt) return '0 片';
+    if(!r.price_date) return '尚未批價';
+    const nc = noteCat(r); if(nc && NOFEE_NC.indexOf(nc.k)>=0) return nc.lbl;
+    if(isCash(r)) return '收現';
+    const ft = FT(r.fit_type); if(NOFEE_TYPES.indexOf(ft)>=0) return ft;
+    return '不計費';
+  }
+  function docDetail(i){
+    const doc = SETTLE_DOCS[i]; if(!doc) return;
+    const sc = stFilterData(), rows = sc.data.filter(r=>r.doctor===doc).sort(byDateAsc);
+    const m = v=>'$'+Math.round(v).toLocaleString();
+    const pay = [], skip = [];
+    rows.forEach(r=>{ const a = recFee(r,'doctor',doc); if(a) pay.push([r,a]); else skip.push(r); });
+    const item = (r, a)=>{ const x = expRow(r), f = (a && r.fitter)? (recFee(r,'fitter',r.fitter)||0) : 0;
+      return '<div class="it" onclick="el(\'docDetModal\').classList.add(\'hidden\');editFromStat('+r.id+')"><div class="l"><div class="t">'+esc(fmtD(r.exam_date).replace(/^\d{4}\//,''))+' '+esc(r.name||'')+'<small>'+esc(hShort(r.hospital))+'・'+esc(sdFT(r))+'・'+x.cnt+'片 '+esc(x.kind||'')+'</small></div>'
+        + '<div class="rx">'+x.lines.map(esc).join('<br>')+'</div>'+(a? '' : '<span class="why">'+esc(ddWhy(r))+'</span>')+'</div>'
+        + '<div class="r">'+(a? m(a)+(f? '<small>驗配 '+m(f)+'</small>' : '') : '<small>不計費</small>')+'</div></div>'; };
+    let tp=0, ta=0, tf=0; pay.forEach(([r,a])=>{ tp+=expRow(r).cnt; ta+=a; if(r.fitter) tf+=recFee(r,'fitter',r.fitter)||0; });
+    el('dd_title').textContent = doc.replace(/醫師$/,'')+' 配片明細';
+    el('dd_body').innerHTML = '<div class="hint" style="margin:0 0 8px">'+esc(sc.label)+'</div>'
+      + '<div class="sdme" style="margin:0 0 10px"><b>計費 '+pay.length+' 筆・'+tp+' 片</b>　醫師費用 '+m(ta)+'・驗配人員 '+m(tf)+'・合計 '+m(ta+tf)+'</div>'
+      + '<div class="sdl">'+pay.map(([r,a])=>item(r,a)).join('')+'</div>'
+      + (skip.length? '<div class="kicker" style="margin-top:16px">沒有算錢的('+skip.length+' 筆)</div><div class="sdl">'+skip.map(r=>item(r,0)).join('')+'</div>' : '')
+      + '<div class="hint" style="margin-top:10px">點任一筆可以打開修改</div>';
+    el('docDetModal').classList.remove('hidden');
   }
   function copySettle(){
     if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
