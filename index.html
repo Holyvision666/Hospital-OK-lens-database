@@ -1044,7 +1044,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '112';
+  const APP_VER = '113';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2642,26 +2642,33 @@
       + ((skip || Object.keys(noFee).length)? '<div class="hint" style="margin-top:6px">'+[skip? '另有 '+skip+' 片不計費沒有列入(未批價、售服、不給戴、錯單/遺失重訂等)' : '', Object.keys(noFee).length? '還沒設定每片費用:'+Object.keys(noFee).map(esc).join('、') : ''].filter(Boolean).join(';')+'</div>' : '')
       : '<div class="hint">此範圍沒有可計費的紀錄</div>';
   }
-  function settlePdf(){
+  // 結算總表 PDF:直接產生剛好一張表大小的 PDF(沒有多餘空白、字大)
+  async function settlePdf(){
     if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
     const sc = stFilterData(), m = v=>Math.round(v).toLocaleString();
     const name = ('結算總表_'+(sc.label||'')).replace(/[\\\/:*?"<>|\s・]+/g,'_').slice(0,60);
-    const html = '<!doctype html><html><head><meta charset="utf-8"><title>'+esc(name)+'</title><style>'
-      +'body{font-family:"Microsoft JhengHei","PingFang TC",sans-serif;margin:28px;color:#222}'
-      +'h1{font-size:20px;margin:0 0 4px}.meta{font-size:12px;color:#666;margin-bottom:14px}'
-      +'table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}'
-      +'th,td{border-bottom:1px solid #ccc;padding:9px 10px;text-align:right;white-space:nowrap}'
-      +'th{font-size:13px;color:#555;border-bottom:2px solid #888}'
-      +'th:first-child,td:first-child{text-align:left;white-space:normal}'
-      +'tr.tot td{font-weight:800;border-top:2px solid #888;border-bottom:0}'
-      +'@page{size:A4 portrait;margin:14mm}'
-      +'</style></head><body><h1>結算總表</h1><div class="meta">範圍:'+esc(sc.label)+' ・ 產出:'+fmtD(today())+'</div>'
-      +'<table><thead><tr><th></th><th>片數</th><th>醫師費用</th><th>驗配人員</th><th>合計</th></tr></thead><tbody>'
-      + SETTLE_ROWS.map((r,i)=>'<tr'+(i===SETTLE_ROWS.length-1? ' class="tot"' : '')+'><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>').join('')
-      +'</tbody></table><scr'+'ipt>window.onload=function(){setTimeout(function(){window.print();},300);};</scr'+'ipt></body></html>';
-    const w = window.open('', '_blank');
-    if(!w){ alert('瀏覽器擋住了新視窗,請允許這個網站開啟彈出視窗後再試一次'); return; }
-    w.document.open(); w.document.write(html); w.document.close();
+    try{
+      if(!window.html2canvas) await ppScript('https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js');
+      if(!(window.jspdf && window.jspdf.jsPDF)) await ppScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js');
+    }catch(e){ alert('PDF 元件載入失敗(可能是網路不穩),請確認網路後再按一次'); return; }
+    const td = 'padding:12px 14px;border-bottom:1px solid #d5d5d5;text-align:right;white-space:nowrap';
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;left:-10000px;top:0;width:760px;padding:28px 30px 22px;background:#fff;color:#111;font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;font-variant-numeric:tabular-nums';
+    box.innerHTML = '<div style="font-size:30px;font-weight:800;margin-bottom:4px">結算總表</div><div style="font-size:16px;color:#555;margin-bottom:14px">'+esc(sc.label)+'</div>'
+      + '<table style="border-collapse:collapse;width:100%;font-size:22px"><thead><tr>'
+      + ['','片數','醫師費用','驗配人員','合計'].map((h,i)=>'<th style="'+td+';font-size:18px;color:#444;border-bottom:2px solid #777'+(i? '' : ';text-align:left')+'">'+h+'</th>').join('') + '</tr></thead><tbody>'
+      + SETTLE_ROWS.map((r,i)=>{ const last = i===SETTLE_ROWS.length-1, st = td+(last? ';font-weight:800;border-top:2px solid #777;border-bottom:0' : '');
+          return '<tr><td style="'+st+';text-align:left;white-space:normal">'+esc(r[0])+'</td><td style="'+st+'">'+r[1]+'</td><td style="'+st+'">'+m(r[2])+'</td><td style="'+st+'">'+m(r[3])+'</td><td style="'+st+'">'+m(r[4])+'</td></tr>'; }).join('')
+      + '</tbody></table><div style="font-size:13px;color:#888;margin-top:12px;text-align:right">產出:'+fmtD(today())+'</div>';
+    document.body.appendChild(box);
+    try{
+      const c = await html2canvas(box, {scale:3, backgroundColor:'#ffffff'});
+      const w = c.width/3, h = c.height/3;
+      const pdf = new window.jspdf.jsPDF({unit:'pt', format:[w, h], orientation: w>h? 'landscape' : 'portrait'});
+      pdf.addImage(c.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, w, h);
+      pdf.save(name+'.pdf');
+    }catch(e){ console.error(e); alert('PDF 產生失敗,請再試一次'); }
+    finally{ box.remove(); }
   }
   function copySettle(){
     if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
