@@ -115,6 +115,12 @@
   .eyebox{border:1px solid var(--line);border-radius:14px;padding:12px 12px 14px;margin-top:12px;background:var(--soft)}
   .eyechip{display:inline-flex;align-items:center;gap:6px;font-family:var(--disp);font-weight:600;font-size:14px;
     color:var(--brand-2);background:#fff;border:1px solid var(--line);padding:4px 10px;border-radius:999px;margin-bottom:4px}
+  .settle{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+  .settle th,.settle td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+  .settle th{font-size:12.5px;color:var(--sub);font-weight:700}
+  .settle th:first-child,.settle td:first-child{text-align:left;white-space:normal}
+  .settle tr.tot td{font-weight:800;border-bottom:0;border-top:2px solid var(--line)}
+  .settle td small{color:var(--sub);font-weight:500}
   .kicker{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--brand);margin:4px 0 2px}
 
   /* 查詢結果 */
@@ -807,6 +813,7 @@
       <div class="mainc">
         <div id="st_kpi" class="kpis"></div>
         <div class="stgrid">
+          <div class="panel wide" id="st_setp"><div class="kicker" style="display:flex;justify-content:space-between;align-items:center">結算總表<button type="button" class="editbtn" style="width:auto;padding:4px 10px;font-size:12px;letter-spacing:0;text-transform:none" onclick="copySettle()">複製表格</button></div><div id="st_settle" style="overflow-x:auto"></div></div>
           <div class="panel wide"><div class="kicker">依醫師</div><div id="st_doc"></div></div>
           <div class="panel"><div class="kicker">依醫院</div><div id="st_hosp"></div></div>
           <div class="panel"><div class="kicker">依驗配人員</div><div id="st_fitter"></div></div>
@@ -1037,7 +1044,7 @@
   const SUPABASE_URL = 'https://vvfvtrmpkvatfhlzwpou.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_ZwoZ91MG-Gx1uv3TO6PC3Q_R-8OyNzC';
   const BUCKET = 'records-photos';
-  const APP_VER = '110';
+  const APP_VER = '111';
 
   // 資料庫元件沒載到(網路不穩):顯示說明和重新整理按鈕,不要讓畫面沒反應
   if(typeof supabase==='undefined'){
@@ -2605,6 +2612,41 @@
         + (stMoney()? t('醫師金額', ad!=null? '$'+Math.round(ad).toLocaleString() : '—', af!=null? '驗配人員 $'+Math.round(af).toLocaleString() : '') : ''); }
     el('st_doc').innerHTML = (bars(gd,'doctor') + totalLine(gd,'doctor') + up) || '<div class="hint">無資料</div>';
     el('st_fitter').innerHTML = (bars(gf,'fitter') + totalLine(gf,'fitter') + up) || '<div class="hint">無資料</div>';
+    try{ renderSettle(data); }catch(e){ console.error(e); }
+  }
+  // 結算總表:每位醫師的計費片數、醫師費用、驗配人員費用、合計(依目前篩選)
+  let SETTLE_ROWS = [];
+  function hShort(h){ return (h||'').replace(/馬偕$|醫院$/,'') || h || ''; }
+  function renderSettle(data){
+    const box = el('st_settle'), pnl = el('st_setp'); if(!box) return;
+    if(!stMoney()){ pnl.classList.add('hidden'); return; } pnl.classList.remove('hidden');
+    const D = {}, H = {}; let skip = 0, noFee = {};
+    data.forEach(r=>{ const c = expRow(r).cnt; if(!c || !r.doctor) return;
+      const a = recFee(r,'doctor',r.doctor); if(a==null) noFee[r.doctor]=1;
+      if(a==null) return;
+      if(!a){ skip += c; return; }
+      const f = r.fitter? (recFee(r,'fitter',r.fitter)||0) : 0;
+      const d = D[r.doctor] = D[r.doctor] || {p:0, a:0, f:0, h:{}};
+      d.p += c; d.a += a; d.f += f; d.h[r.hospital||'(未填)'] = (d.h[r.hospital||'(未填)']||0) + c; H[r.hospital||'(未填)'] = (H[r.hospital||'(未填)']||0) + c; });
+    const hr = Object.keys(H).sort((a,b)=>H[b]-H[a]);
+    const main = d=>Object.keys(d.h).sort((a,b)=>d.h[b]-d.h[a])[0];
+    const docs = Object.keys(D).sort((a,b)=> (hr.indexOf(main(D[a]))-hr.indexOf(main(D[b]))) || (D[b].p-D[a].p));
+    SETTLE_ROWS = docs.map(n=>{ const d = D[n], nm = n.replace(/醫師$/,''), hs = Object.keys(d.h).sort((a,b)=>d.h[b]-d.h[a]);
+      const lbl = hs.length>1? nm+'（'+hs.map(h=>hShort(h)+' '+d.h[h]).join('＋')+'）' : hShort(hs[0])+' '+nm;
+      return [lbl, d.p, d.a, d.f, d.a+d.f]; });
+    const T = SETTLE_ROWS.reduce((t,r)=>[t[0]+r[1], t[1]+r[2], t[2]+r[3], t[3]+r[4]], [0,0,0,0]);
+    if(SETTLE_ROWS.length) SETTLE_ROWS.push(['合計'].concat(T));
+    const m = v=>Math.round(v).toLocaleString();
+    box.innerHTML = SETTLE_ROWS.length? '<table class="settle"><thead><tr><th></th><th>片數</th><th>醫師費用</th><th>驗配人員</th><th>合計</th></tr></thead><tbody>'
+      + SETTLE_ROWS.map((r,i)=>'<tr'+(i===SETTLE_ROWS.length-1? ' class="tot"' : '')+'><td>'+esc(r[0])+'</td><td>'+r[1]+'</td><td>'+m(r[2])+'</td><td>'+m(r[3])+'</td><td>'+m(r[4])+'</td></tr>').join('') + '</tbody></table>'
+      + ((skip || Object.keys(noFee).length)? '<div class="hint" style="margin-top:6px">'+[skip? '另有 '+skip+' 片不計費沒有列入(未批價、售服、不給戴、錯單/遺失重訂等)' : '', Object.keys(noFee).length? '還沒設定每片費用:'+Object.keys(noFee).map(esc).join('、') : ''].filter(Boolean).join(';')+'</div>' : '')
+      : '<div class="hint">此範圍沒有可計費的紀錄</div>';
+  }
+  function copySettle(){
+    if(!SETTLE_ROWS.length){ alert('沒有資料'); return; }
+    const t = [['','片數','醫師費用','驗配人員','合計']].concat(SETTLE_ROWS.map(r=>[r[0], r[1]].concat(r.slice(2).map(v=>Math.round(v).toLocaleString())))).map(r=>r.join('\t')).join('\n');
+    const ok = ()=>alert('已複製,可以直接貼到 LINE 或 Excel');
+    if(navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(t).then(ok, ()=>prompt('請手動複製', t)); else prompt('請手動複製', t);
   }
   let FEE_DRAFT = {};
   function feeEdit(inp){
